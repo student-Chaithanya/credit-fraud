@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CreditGuard - Fraud Detection</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
+      margin: 0;
+      padding: 20px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 20px;
+      box-shadow: 0 15px 35px rgba(0,0,0,0.3);
+      overflow: hidden;
+    }
+    header {
+      background: #e74c3c;
+      color: white;
+      padding: 25px;
+      text-align: center;
+    }
+    .content { padding: 30px; }
+    input, button {
+      width: 100%;
+      padding: 14px;
+      margin: 10px 0;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      font-size: 16px;
+    }
+    button {
+      background: #e74c3c;
+      color: white;
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .yes-btn { background: #27ae60; }
+    .no-btn { background: #c0392b; }
+    .card-info {
+      background: #f8f9fa;
+      padding: 15px;
+      border-radius: 10px;
+      margin: 15px 0;
+      font-family: monospace;
+    }
+    .result {
+      margin: 25px 0;
+      padding: 25px;
+      border-radius: 12px;
+      font-size: 18px;
+      text-align: center;
+    }
+    .safe { background: #d5f5e3; color: #27ae60; }
+    .fraud { background: #fadbd8; color: #c0392b; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>💳 CreditGuard</h1>
+      <p>Real-time Card Swipe + Fraud Detection</p>
+    </header>
+    
+    <div class="content">
+      <h2>Card Swipe Simulation</h2>
+      
+      <div class="card-info" id="cardDetails">
+        <strong>Extracted Card Details:</strong><br>
+        Card: <span id="showCard">4242 4242 4242 4242</span><br>
+        Name: <span id="showName">RAHUL SHARMA</span><br>
+        Expiry: <span id="showExpiry">12/28</span>
+      </div>
+
+      <input type="text" id="card" maxlength="19" value="4242424242424242" placeholder="Card Number" onkeyup="formatCardNumber(this)">
+      <input type="text" id="name" value="RAHUL SHARMA" placeholder="Cardholder Name">
+      <input type="text" id="expiry" value="12/28" placeholder="Expiry Date">
+      <input type="number" id="amount" value="8500" placeholder="Amount ₹">
+      <input type="text" id="location" value="Delhi Market" placeholder="Location">
+      <input type="number" id="time" value="23" placeholder="Hour (0-23)">
+
+      <button onclick="simulateCardSwipe()">🔄 Simulate Card Swipe & Extract</button>
+
+      <div id="result" class="result"></div>
+      <div id="confirmation" style="display:none; margin-top:20px;"></div>
+
+      <h3>Transaction History</h3>
+      <div id="history"></div>
+    </div>
+  </div>
+
+  <script>
+    let history = [];
+
+    // Auto format card number (e.g., 4242 4242 4242 4242)
+    function formatCardNumber(input) {
+      let value = input.value.replace(/\s+/g, '').replace(/[^0-9]/gi, '');
+      let formatted = value.match(/.{1,4}/g) ? value.match(/.{1,4}/g).join(' ') : value;
+      input.value = formatted;
+    }
+
+    function simulateCardSwipe() {
+      const resultDiv = document.getElementById('result');
+      resultDiv.innerHTML = `<p><strong>Reading Card...</strong> Please wait</p>`;
+      
+      setTimeout(() => {
+        const cardNumber = document.getElementById('card').value;
+        const name = document.getElementById('name').value;
+        const amount = parseFloat(document.getElementById('amount').value) || 0;
+        const location = document.getElementById('location').value;
+        const time = parseInt(document.getElementById('time').value) || 12;
+
+        // Update extracted details
+        document.getElementById('showCard').textContent = cardNumber;
+        document.getElementById('showName').textContent = name;
+
+        const fraudResult = detectFraud(amount, location, time);
+
+        if (fraudResult.isFraud) {
+          resultDiv.innerHTML = `
+            <h2>🚨 SUSPICIOUS TRANSACTION DETECTED</h2>
+            <p><strong>Fraud Probability: ${fraudResult.probability}%</strong></p>
+            <p>${fraudResult.reason}</p>
+            <p>📍 Location: ${location}</p>
+          `;
+          resultDiv.className = "result fraud";
+          
+          // Show Yes / No buttons
+          document.getElementById('confirmation').style.display = 'block';
+          document.getElementById('confirmation').innerHTML = `
+            <h3>Is this your transaction?</h3>
+            <button class="yes-btn" onclick="confirmTransaction(true, ${amount}, '${location}')">✅ YES, It's Me</button>
+            <button class="no-btn" onclick="confirmTransaction(false, ${amount}, '${location}')">❌ NO, Block Card</button>
+          `;
+        } else {
+          resultDiv.innerHTML = `
+            <h2>✅ Transaction Approved</h2>
+            <p><strong>Fraud Probability: ${fraudResult.probability}%</strong></p>
+            <p>${fraudResult.reason}</p>
+          `;
+          resultDiv.className = "result safe";
+          addToHistory(cardNumber, amount, location, time, fraudResult.probability, false);
+        }
+      }, 1000);
+    }
+
+    function detectFraud(amount, location, time) {
+      let score = 0;
+      const normalAmount = 900;
+      const normalLocation = "Mumbai Mall";
+
+      if (amount > normalAmount * 4) score += 45;
+      if (location.toLowerCase() !== normalLocation.toLowerCase()) score += 40;
+      if (time < 6 || time > 22) score += 30;
+      if (amount > 15000) score += 25;
+
+      score += Math.random() * 20;
+      const probability = Math.min(99, Math.max(5, Math.round(score)));
+
+      return {
+        probability,
+        isFraud: probability > 65,
+        reason: probability > 65 ? "Unusual amount and location mismatch" : "Normal spending pattern"
+      };
+    }
+
+    function confirmTransaction(isConfirmed, amount, location) {
+      const resultDiv = document.getElementById('result');
+      const confirmDiv = document.getElementById('confirmation');
+
+      if (isConfirmed) {
+        resultDiv.innerHTML += `<br><br><strong>✅ Transaction Approved After Confirmation</strong>`;
+      } else {
+        resultDiv.innerHTML = `
+          <h2>🚫 Card Temporarily Blocked</h2>
+          <p>Transaction of ₹${amount} at ${location} has been blocked.</p>
+          <p>📍 Location sent to card owner.</p>
+          <p>Security team has been notified.</p>
+        `;
+        resultDiv.className = "result fraud";
+      }
+      
+      confirmDiv.style.display = 'none';
+      addToHistory("4242....4242", amount, location, 23, 85, !isConfirmed);
+    }
+
+    function addToHistory(card, amount, location, time, probability, isFraud) {
+      history.unshift({ card: card.slice(-4), amount, location, time, probability, isFraud });
+      renderHistory();
+    }
+
+    function renderHistory() {
+      document.getElementById('history').innerHTML = history.map(h => `
+        <div style="background:#f8f9fa; padding:12px; margin:8px 0; border-radius:8px;">
+          ****${h.card} • ₹${h.amount} • ${h.location} • ${h.time}:00 
+          → <strong>${h.probability}%</strong> ${h.isFraud ? '🚨 Blocked' : '✅ Approved'}
+        </div>
+      `).join('');
+    }
+  </script>
+</body>
+</html>
